@@ -57,7 +57,7 @@ instead of a population constant.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest            # 20 tests on the engine
+.venv/bin/python -m pytest            # the engine and the page
 .venv/bin/streamlit run app.py
 ```
 
