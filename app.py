@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from nba_workload import config
-from nba_workload.engine import compute_daily_metrics, league_table, player_series
+from nba_workload.engine import compute_daily_metrics, league_table, name_matches, player_series
 from nba_workload.fetch import load_snapshot
 
 # palette (validated: see README methods section)
@@ -67,7 +67,8 @@ with st.sidebar:
     )
     search = st.text_input("Find a player", placeholder="e.g. Bam Adebayo")
 
-table = league_table(daily, pd.Timestamp(as_of))
+everyone = league_table(daily, pd.Timestamp(as_of))
+table = everyone
 if teams:
     table = table[table["team"].isin(teams)]
 if hide_fringe:
@@ -75,7 +76,7 @@ if hide_fringe:
         (table["chronic_daily"] >= config.CHRONIC_FLOOR_DAILY) | (table["state"] != "GREEN")
     ]
 if search.strip():
-    table = table[table["player_name"].str.contains(search.strip(), case=False)]
+    table = table[name_matches(table["player_name"], search)]
 table = table.sort_values(["risk_points", "acute_7d"], ascending=False)
 
 # ---------------------------------------------------------------- headline
@@ -125,9 +126,12 @@ st.dataframe(
 st.divider()
 st.subheader("Player detail")
 
-options = table["player_name"].tolist() or sorted(daily["player_name"].unique())
-picked = st.selectbox("Player", options, index=0)
-picked_id = daily.loc[daily["player_name"] == picked, "player_id"].iloc[0]
+if table.empty:
+    st.info("No players match these filters. Showing everyone who had played by this date.")
+# only players with a game by this date, so there is always a history to draw
+choices = everyone.sort_values("player_name") if table.empty else table
+names = choices.set_index("player_id")["player_name"].to_dict()
+picked_id = st.selectbox("Player", list(names), index=0, format_func=names.get)
 
 series = player_series(daily, picked_id)
 series = series[series["date"] <= pd.Timestamp(as_of)].copy()

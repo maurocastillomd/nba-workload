@@ -5,6 +5,8 @@ Output: one row per player-day with trailing-window metrics and a transparent
 point-based flag. No model writes a number here; everything is arithmetic on
 public box-score minutes.
 """
+import unicodedata
+
 import numpy as np
 import pandas as pd
 
@@ -113,11 +115,13 @@ def compute_daily_metrics(
         idx = pd.date_range(g["game_date"].min(), end, freq="D")
         day_minutes = g.groupby("game_date")["minutes"].sum().reindex(idx, fill_value=0.0)
         played = day_minutes > 0
+        # the team he was on that day, not the one he finished the season with
+        team = g.drop_duplicates("game_date", keep="last").set_index("game_date")["team"]
 
         df = pd.DataFrame({
             "player_id": player_id,
             "player_name": g["player_name"].iloc[-1],
-            "team": g["team"].iloc[-1],
+            "team": team.reindex(idx).ffill().values,
             "date": idx,
             "minutes": day_minutes.values,
             "played": played.values,
@@ -152,6 +156,19 @@ def league_table(daily: pd.DataFrame, as_of: pd.Timestamp | str) -> pd.DataFrame
     """One row per player as of a date. Trailing windows mean no future leaks in."""
     as_of = pd.Timestamp(as_of)
     return daily[daily["date"] == as_of].reset_index(drop=True)
+
+
+def _plain(text: str) -> str:
+    """Lower case without accents, so "jokic" finds "Jokić"."""
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)
+    ).casefold()
+
+
+def name_matches(names: pd.Series, query: str) -> pd.Series:
+    """True where a player's name contains the text typed, taken literally."""
+    wanted = _plain(query.strip())
+    return names.map(lambda name: wanted in _plain(name)).astype(bool)
 
 
 def player_series(daily: pd.DataFrame, player_id) -> pd.DataFrame:

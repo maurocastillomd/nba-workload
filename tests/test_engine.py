@@ -274,3 +274,29 @@ def test_player_series_is_a_contiguous_daily_grid():
     dates = series["date"]
     assert (dates.diff().dropna() == pd.Timedelta(days=1)).all()
     assert {"minutes", "acute_7d", "chronic_daily", "ramp_pct", "state"} <= set(series.columns)
+
+
+def test_a_traded_player_shows_the_team_he_was_on_that_day():
+    from nba_workload.engine import compute_daily_metrics, league_table
+
+    games = make_games([
+        (1, "Moved Man", "ORL", "2026-01-01", 30), (1, "Moved Man", "ORL", "2026-01-05", 30),
+        (1, "Moved Man", "MIA", "2026-01-10", 30),
+    ])
+    daily = compute_daily_metrics(games, season_end="2026-01-12")
+    team_on = lambda day: league_table(daily, day)["team"].item()
+    assert team_on("2026-01-01") == "ORL"
+    assert team_on("2026-01-09") == "ORL"  # still his team between games
+    assert team_on("2026-01-10") == "MIA"
+    assert team_on("2026-01-12") == "MIA"
+
+
+def test_name_search_ignores_accents_and_takes_symbols_literally():
+    from nba_workload.engine import name_matches
+
+    names = pd.Series(["Nikola Jokić", "Luka Dončić", "P.J. Washington"])
+    assert name_matches(names, "jokic").tolist() == [True, False, False]
+    assert name_matches(names, " DONČIĆ ").tolist() == [False, True, False]
+    assert name_matches(names, "(").tolist() == [False, False, False]
+    assert name_matches(names, "p.j").tolist() == [False, False, True]
+    assert name_matches(names, ".*").tolist() == [False, False, False]
